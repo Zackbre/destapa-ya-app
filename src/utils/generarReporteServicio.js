@@ -513,6 +513,111 @@ function obtenerPago(
 
 
 // ======================================================
+// GARANTÍA
+// ======================================================
+
+function obtenerGarantia(
+  servicio
+) {
+
+  const tipo =
+    servicio
+      ?.garantia_tipo
+
+  if (
+    tipo ===
+    'APLICA_30_DIAS'
+  ) {
+
+    return {
+      texto:
+        'Aplica Garantía 30 días',
+
+      dias:
+        30,
+
+      fechaFin:
+        servicio
+          ?.garantia_fecha_fin ||
+        null
+    }
+  }
+
+
+  if (
+    tipo ===
+    'APLICA_15_DIAS'
+  ) {
+
+    return {
+      texto:
+        'Aplica Garantía 15 días',
+
+      dias:
+        15,
+
+      fechaFin:
+        servicio
+          ?.garantia_fecha_fin ||
+        null
+    }
+  }
+
+
+  return {
+    texto:
+      'No Aplica Garantía',
+
+    dias:
+      null,
+
+    fechaFin:
+      null
+  }
+}
+
+
+function formatearFechaCorta(
+  valor
+) {
+
+  if (!valor) {
+
+    return '—'
+  }
+
+
+  const fecha =
+    String(
+      valor
+    ).includes('T')
+      ? new Date(
+          valor
+        )
+      : new Date(
+          `${valor}T12:00:00`
+        )
+
+
+  return new Intl.DateTimeFormat(
+    'es-MX',
+    {
+      day:
+        '2-digit',
+
+      month:
+        '2-digit',
+
+      year:
+        'numeric'
+    }
+  ).format(
+    fecha
+  )
+}
+
+
+// ======================================================
 // CARGAR FOTOGRAFÍA DE EVIDENCIA
 // ======================================================
 
@@ -1049,7 +1154,6 @@ function dibujarEncabezado(
 function dibujarDatosServicio(
   doc,
   servicio,
-  detalleServicio,
   y
 ) {
 
@@ -1072,12 +1176,6 @@ function dibujarDatosServicio(
     15,
     y + 6
   )
-
-
-  const pago =
-    obtenerPago(
-      detalleServicio
-    )
 
 
   campo(
@@ -1199,15 +1297,34 @@ function dibujarDatosServicio(
   )
 
 
+  const garantia =
+    obtenerGarantia(
+      servicio
+    )
+
+
+  const textoGarantia =
+    garantia.dias
+      ? `${garantia.dias} días · hasta ${formatearFechaCorta(garantia.fechaFin)}`
+      : 'No aplica'
+
+
   campo(
     doc,
-    'Método de pago',
-    pago
-      ?.metodos_pago
-      ?.nombre,
+    'Garantía otorgada',
+    textoGarantia,
     137,
     y + 33,
-    53
+    53,
+    {
+      fontSize:
+        6.2,
+
+      color:
+        garantia.dias
+          ? C.verde
+          : C.gris
+    }
   )
 
 
@@ -2151,6 +2268,404 @@ async function dibujarEvidencias(
 
 
 // ======================================================
+// POLÍTICA DE GARANTÍA
+// ======================================================
+
+function dibujarPoliticaGarantia(
+  doc,
+  servicio,
+  logoBase64
+) {
+
+  if (
+    logoBase64
+  ) {
+
+    try {
+
+      doc.addImage(
+        logoBase64,
+        'PNG',
+        10,
+        7,
+        38,
+        30,
+        undefined,
+        'FAST'
+      )
+
+    } catch (
+      error
+    ) {
+
+      console.error(
+        'ERROR INSERTANDO LOGO EN POLÍTICA:',
+        error
+      )
+    }
+  }
+
+
+  doc.setFont(
+    'helvetica',
+    'bold'
+  )
+
+  doc.setFontSize(
+    16
+  )
+
+  doc.setTextColor(
+    ...C.marino
+  )
+
+  doc.text(
+    'POLÍTICA DE GARANTÍA',
+    55,
+    16
+  )
+
+
+  doc.setFont(
+    'helvetica',
+    'normal'
+  )
+
+  doc.setFontSize(
+    7
+  )
+
+  doc.setTextColor(
+    ...C.gris
+  )
+
+  doc.text(
+    'DESTAPA YA · RAPIDEZ, LIMPIEZA Y CONFIANZA',
+    55,
+    23
+  )
+
+
+  doc.setDrawColor(
+    ...C.azul
+  )
+
+  doc.setLineWidth(
+    0.6
+  )
+
+  doc.line(
+    10,
+    40,
+    200,
+    40
+  )
+
+
+  const garantia =
+    obtenerGarantia(
+      servicio
+    )
+
+
+  caja(
+    doc,
+    10,
+    47,
+    190,
+    25
+  )
+
+
+  tituloSeccion(
+    doc,
+    'GARANTÍA OTORGADA EN ESTE SERVICIO',
+    15,
+    54
+  )
+
+
+  doc.setFont(
+    'helvetica',
+    'bold'
+  )
+
+  doc.setFontSize(
+    9
+  )
+
+  doc.setTextColor(
+    ...(garantia.dias
+      ? C.verde
+      : C.marino)
+  )
+
+  doc.text(
+    garantia.texto,
+    15,
+    63
+  )
+
+
+  if (
+    garantia.dias
+  ) {
+
+    doc.setFont(
+      'helvetica',
+      'normal'
+    )
+
+    doc.setFontSize(
+      6.8
+    )
+
+    doc.setTextColor(
+      ...C.gris
+    )
+
+    doc.text(
+      `Vigencia hasta: ${formatearFechaCorta(garantia.fechaFin)}`,
+      120,
+      63
+    )
+  }
+
+
+  let y =
+    82
+
+
+  const dibujarTitulo =
+    (numero, titulo) => {
+
+      doc.setFont(
+        'helvetica',
+        'bold'
+      )
+
+      doc.setFontSize(
+        8.5
+      )
+
+      doc.setTextColor(
+        ...C.marino
+      )
+
+      doc.text(
+        `${numero}. ${titulo}`,
+        15,
+        y
+      )
+
+      y += 5
+    }
+
+
+  const dibujarParrafo =
+    (texto) => {
+
+      doc.setFont(
+        'helvetica',
+        'normal'
+      )
+
+      doc.setFontSize(
+        7
+      )
+
+      doc.setTextColor(
+        ...C.gris
+      )
+
+      const lineas =
+        doc.splitTextToSize(
+          texto,
+          178
+        )
+
+      doc.text(
+        lineas,
+        17,
+        y
+      )
+
+      y +=
+        lineas.length * 3.5 +
+        4
+    }
+
+
+  const dibujarLista =
+    (items) => {
+
+      doc.setFont(
+        'helvetica',
+        'normal'
+      )
+
+      doc.setFontSize(
+        6.8
+      )
+
+      doc.setTextColor(
+        ...C.gris
+      )
+
+      items.forEach(
+        item => {
+
+          const lineas =
+            doc.splitTextToSize(
+              `• ${item}`,
+              175
+            )
+
+          doc.text(
+            lineas,
+            18,
+            y
+          )
+
+          y +=
+            lineas.length * 3.3 +
+            2
+        }
+      )
+
+      y += 2
+    }
+
+
+  dibujarTitulo(
+    1,
+    'Vigencia de la garantía'
+  )
+
+  dibujarParrafo(
+    'La garantía podrá ser de 30 días, 15 días o no aplicar, de acuerdo con lo indicado por el técnico en el reporte de servicio.'
+  )
+
+
+  dibujarTitulo(
+    2,
+    '¿Qué cubre la garantía?'
+  )
+
+  dibujarParrafo(
+    'La garantía aplica únicamente sobre el mismo problema y punto de servicio atendido originalmente. Si la obstrucción vuelve a presentarse dentro del periodo de garantía, el cliente podrá solicitar una revisión.'
+  )
+
+
+  dibujarTitulo(
+    3,
+    '¿Cuándo no aplica la garantía?'
+  )
+
+  dibujarLista([
+    'Un nuevo objeto o residuo que haya ingresado a la tubería.',
+    'Mal uso de la instalación.',
+    'Daños, roturas, hundimientos o deterioro de la tubería.',
+    'Problemas de pendiente, diseño o instalación de la tubería.',
+    'Obstrucciones provenientes de otro tramo de la instalación.',
+    'Modificaciones o trabajos realizados posteriormente por terceros.',
+    'Una causa diferente a la que originó el servicio inicial.'
+  ])
+
+
+  dibujarTitulo(
+    4,
+    'Revisión de garantía'
+  )
+
+  dibujarParrafo(
+    'Para solicitar una garantía, el cliente deberá proporcionar el folio del servicio. DESTAPA YA realizará una revisión para determinar si el problema corresponde al trabajo originalmente realizado. Si se identifica una causa diferente o un problema adicional, podrá considerarse un nuevo servicio y generar un costo adicional.'
+  )
+
+
+  dibujarTitulo(
+    5,
+    'Importante'
+  )
+
+  dibujarParrafo(
+    'La garantía no representa un servicio ilimitado ni garantiza que una tubería permanecerá libre de obstrucciones durante el periodo establecido. La garantía está relacionada exclusivamente con el trabajo realizado y las condiciones encontradas durante el servicio original.'
+  )
+
+
+  dibujarTitulo(
+    6,
+    'Evidencia y aceptación'
+  )
+
+  dibujarParrafo(
+    'Las fotografías, observaciones y datos registrados en el reporte forman parte de la evidencia del trabajo realizado. Al aceptar el servicio, el cliente reconoce haber recibido información sobre las condiciones y vigencia de la garantía aplicable.'
+  )
+
+
+  doc.setFillColor(
+    ...C.azulClaro
+  )
+
+  doc.roundedRect(
+    10,
+    267,
+    190,
+    16,
+    2,
+    2,
+    'F'
+  )
+
+  doc.setFont(
+    'helvetica',
+    'bold'
+  )
+
+  doc.setFontSize(
+    7.5
+  )
+
+  doc.setTextColor(
+    ...C.marino
+  )
+
+  doc.text(
+    'DESTAPA YA',
+    105,
+    274,
+    {
+      align:
+        'center'
+    }
+  )
+
+  doc.setFont(
+    'helvetica',
+    'normal'
+  )
+
+  doc.setFontSize(
+    6.5
+  )
+
+  doc.setTextColor(
+    ...C.gris
+  )
+
+  doc.text(
+    'Esta política forma parte del reporte de servicio.',
+    105,
+    279,
+    {
+      align:
+        'center'
+    }
+  )
+}
+
+
+// ======================================================
 // FOOTER
 // ======================================================
 
@@ -2578,7 +3093,6 @@ export async function generarReporteServicio({
     dibujarDatosServicio(
       doc,
       servicio,
-      detalleServicio,
       y
     )
 
@@ -2638,6 +3152,19 @@ export async function generarReporteServicio({
     doc,
     internetBase64,
     facebookBase64
+  )
+
+
+  // ====================================================
+  // POLÍTICA DE GARANTÍA EN SEGUNDA HOJA
+  // ====================================================
+
+  doc.addPage()
+
+  dibujarPoliticaGarantia(
+    doc,
+    servicio,
+    logoBase64
   )
 
 

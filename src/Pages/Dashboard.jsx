@@ -436,6 +436,9 @@ function Dashboard({
           fecha_confirmacion_admin,
           confirmado_por,
           observacion_admin,
+          garantia_tipo,
+          garantia_dias,
+          garantia_fecha_fin,
 
           citas (
             id,

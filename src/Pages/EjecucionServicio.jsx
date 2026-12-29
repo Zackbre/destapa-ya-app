@@ -25,6 +25,9 @@ function EjecucionServicio({
   const [observaciones, setObservaciones] =
     useState('')
 
+  const [garantiaTipo, setGarantiaTipo] =
+    useState('')
+
   const [importeFinal, setImporteFinal] =
     useState('')
 
@@ -949,6 +952,15 @@ function EjecucionServicio({
     }
 
 
+    if (
+      !garantiaTipo
+    ) {
+
+      nuevosErrores.garantia =
+        'Selecciona la garantía otorgada al cliente.'
+    }
+
+
     const existeCarga =
       [
         ...evidencias.antes,
@@ -1349,7 +1361,55 @@ function EjecucionServicio({
 
 
       // ==========================================
-      // 9. ACTUALIZAR SERVICIO
+      // 9. PREPARAR GARANTÍA
+      // ==========================================
+
+      const mapaGarantias = {
+
+        APLICA_30_DIAS:
+          30,
+
+        APLICA_15_DIAS:
+          15,
+
+        NO_APLICA:
+          null
+      }
+
+
+      const garantiaDias =
+        mapaGarantias[
+          garantiaTipo
+        ]
+
+      let garantiaFechaFin =
+        null
+
+
+      if (
+        garantiaDias
+      ) {
+
+        const fechaFin =
+          new Date()
+
+        fechaFin.setDate(
+          fechaFin.getDate() +
+          garantiaDias
+        )
+
+        garantiaFechaFin =
+          fechaFin
+            .toISOString()
+            .slice(
+              0,
+              10
+            )
+      }
+
+
+      // ==========================================
+      // 10. ACTUALIZAR SERVICIO
       // ==========================================
 
       const {
@@ -1368,6 +1428,15 @@ function EjecucionServicio({
             recomendaciones:
               observaciones.trim() ||
               null,
+
+            garantia_tipo:
+              garantiaTipo,
+
+            garantia_dias:
+              garantiaDias,
+
+            garantia_fecha_fin:
+              garantiaFechaFin,
 
             estado:
               'CONCLUIDO'
@@ -1390,7 +1459,7 @@ function EjecucionServicio({
 
 
       // ==========================================
-      // 10. ACTUALIZAR CITA
+      // 11. ACTUALIZAR CITA
       // ==========================================
 
       const {
@@ -1420,16 +1489,22 @@ function EjecucionServicio({
 
 
       // ==========================================
-      // 11. MENSAJE DE EXITO
+      // 12. MENSAJE DE EXITO
       // ==========================================
 
+      const textoGarantia =
+        garantiaDias
+          ? `Garantía otorgada: ${garantiaDias} días.`
+          : 'Servicio sin garantía.'
+
+
       setMensajeCierre(
-        `✓ Servicio ${servicioActual.folio} concluido correctamente.`
+        `✓ Servicio ${servicioActual.folio} concluido correctamente. ${textoGarantia}`
       )
 
 
       window.alert(
-        `Servicio ${servicioActual.folio} concluido correctamente.`
+        `Servicio ${servicioActual.folio} concluido correctamente.\n\n${textoGarantia}`
       )
 
 
@@ -2397,6 +2472,102 @@ function EjecucionServicio({
                 )
               }
 
+            </div>
+
+          </div>
+
+        </section>
+
+
+        {/* GARANTÍA */}
+
+        <section className="es-card">
+
+          <div className="es-card-title">
+
+            <div>
+
+              <span>
+                GARANTÍA
+              </span>
+
+              <h2>
+                Garantía otorgada al cliente
+              </h2>
+
+            </div>
+
+
+            <div className="es-icon">
+              ✓
+            </div>
+
+          </div>
+
+
+          <div className="es-grid two">
+
+            <div className="es-field">
+
+              <label>
+                Garantía *
+              </label>
+
+
+              <select
+                value={garantiaTipo}
+                className={
+                  errores.garantia
+                    ? 'es-input-error'
+                    : ''
+                }
+                onChange={(e) => {
+
+                  setGarantiaTipo(
+                    e.target.value
+                  )
+
+                  limpiarError(
+                    'garantia'
+                  )
+
+                }}
+              >
+
+                <option value="">
+                  Selecciona una opción
+                </option>
+
+                <option value="APLICA_30_DIAS">
+                  Aplica Garantía 30 días
+                </option>
+
+                <option value="APLICA_15_DIAS">
+                  Aplica Garantía 15 días
+                </option>
+
+                <option value="NO_APLICA">
+                  No Aplica Garantía
+                </option>
+
+              </select>
+
+
+              {
+                errores.garantia && (
+
+                  <span className="es-error">
+                    {errores.garantia}
+                  </span>
+
+                )
+              }
+
+            </div>
+
+
+            <div className="es-info" style={{ margin: 0, alignSelf: 'end' }}>
+              La garantía quedará registrada en el reporte PDF junto con su vigencia.
             </div>
 
           </div>
