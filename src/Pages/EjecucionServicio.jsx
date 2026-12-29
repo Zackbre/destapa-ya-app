@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import './EjecucionServicio.css'
 
@@ -22,12 +22,6 @@ function EjecucionServicio({
   const [trabajoRealizado, setTrabajoRealizado] =
     useState('')
 
-  const [sePudoDestapar, setSePudoDestapar] =
-    useState(null)
-
-  const [motivoNoDestape, setMotivoNoDestape] =
-    useState('')
-
   const [observaciones, setObservaciones] =
     useState('')
 
@@ -39,18 +33,6 @@ function EjecucionServicio({
 
   const [errores, setErrores] =
     useState({})
-
-  const [cargandoServicio, setCargandoServicio] =
-    useState(true)
-
-  const [errorCargaServicio, setErrorCargaServicio] =
-    useState('')
-
-  const [observacionAdmin, setObservacionAdmin] =
-    useState('')
-
-  const [servicioIdActual, setServicioIdActual] =
-    useState(null)
 
 
   // ==========================================
@@ -93,6 +75,13 @@ function EjecucionServicio({
   ] = useState('')
 
 
+  // Referencias independientes para cámara y galería.
+  // No usamos capture en la galería para evitar que el navegador
+  // la interprete como una captura con cámara.
+  const cameraInputRefs = useRef({})
+  const galleryInputRefs = useRef({})
+
+
   // ==========================================
   // CIERRE DEL SERVICIO
   // ==========================================
@@ -113,256 +102,8 @@ function EjecucionServicio({
   // ==========================================
 
   useEffect(() => {
-    cargarPantallaServicio()
-
-    return () => {
-      setEvidencias((actuales) => {
-        ;[
-          ...actuales.antes,
-          ...actuales.durante,
-          ...actuales.despues
-        ].forEach((item) => {
-          if (item.preview?.startsWith('blob:')) {
-            URL.revokeObjectURL(item.preview)
-          }
-        })
-
-        return actuales
-      })
-    }
-  }, [cita?.id])
-
-
-  async function cargarPantallaServicio() {
-    setCargandoServicio(true)
-    setErrorCargaServicio('')
-
-    try {
-      await Promise.all([
-        cargarHerramientas(),
-        cargarServicioExistente()
-      ])
-    } catch (error) {
-      console.error('Error cargando servicio existente:', error)
-      setErrorCargaServicio(
-        error?.message ||
-        'No fue posible recuperar la información del servicio.'
-      )
-    } finally {
-      setCargandoServicio(false)
-    }
-  }
-
-
-  async function cargarServicioExistente() {
-    if (!cita?.id) {
-      throw new Error('No se recibió una cita válida.')
-    }
-
-    const { data: servicio, error: servicioError } =
-      await supabase
-        .from('servicios')
-        .select(`
-          id,
-          folio,
-          cita_id,
-          estado,
-          diagnostico,
-          trabajo_realizado,
-          recomendaciones,
-          se_pudo_destapar,
-          motivo_no_destape,
-          observacion_admin
-        `)
-        .eq('cita_id', cita.id)
-        .single()
-
-    if (servicioError) {
-      throw new Error(
-        'No fue posible recuperar el servicio: ' +
-        servicioError.message
-      )
-    }
-
-    setServicioIdActual(servicio.id)
-    setDiagnostico(servicio.diagnostico || '')
-    setTrabajoRealizado(servicio.trabajo_realizado || '')
-    setSePudoDestapar(
-      servicio.se_pudo_destapar === null ||
-      servicio.se_pudo_destapar === undefined
-        ? null
-        : Boolean(servicio.se_pudo_destapar)
-    )
-    setMotivoNoDestape(servicio.motivo_no_destape || '')
-    setObservaciones(servicio.recomendaciones || '')
-    setObservacionAdmin(servicio.observacion_admin || '')
-
-    const [
-      herramientasResultado,
-      pagoResultado,
-      evidenciasResultado
-    ] = await Promise.all([
-      supabase
-        .from('servicios_herramientas')
-        .select('herramienta_id')
-        .eq('servicio_id', servicio.id),
-
-      supabase
-        .from('pagos')
-        .select(`
-          id,
-          servicio_id,
-          metodo_pago_id,
-          importe,
-          estatus,
-          metodos_pago (
-            id,
-            nombre
-          )
-        `)
-        .eq('servicio_id', servicio.id)
-        .order('id', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-
-      supabase
-        .from('evidencias')
-        .select(`
-          id,
-          servicio_id,
-          tipo,
-          archivo_url,
-          descripcion,
-          tomado_por
-        `)
-        .eq('servicio_id', servicio.id)
-        .order('id', { ascending: true })
-    ])
-
-    if (herramientasResultado.error) {
-      throw new Error(
-        'No fue posible recuperar las herramientas: ' +
-        herramientasResultado.error.message
-      )
-    }
-
-    if (pagoResultado.error) {
-      throw new Error(
-        'No fue posible recuperar el pago: ' +
-        pagoResultado.error.message
-      )
-    }
-
-    if (evidenciasResultado.error) {
-      throw new Error(
-        'No fue posible recuperar las fotografías: ' +
-        evidenciasResultado.error.message
-      )
-    }
-
-    setHerramientasSeleccionadas(
-      (herramientasResultado.data || []).map(
-        (item) => item.herramienta_id
-      )
-    )
-
-    if (pagoResultado.data) {
-      setImporteFinal(
-        String(pagoResultado.data.importe ?? '')
-      )
-
-      const mapaMetodoPorId = {
-        1: 'EFECTIVO',
-        2: 'TRANSFERENCIA',
-        3: 'TARJETA_CREDITO',
-        4: 'TARJETA_DEBITO'
-      }
-
-      setMetodoPago(
-        mapaMetodoPorId[pagoResultado.data.metodo_pago_id] ||
-        'EFECTIVO'
-      )
-    }
-
-    const evidenciasCargadas =
-      await cargarEvidenciasExistentes(
-        evidenciasResultado.data || []
-      )
-
-    setEvidencias(evidenciasCargadas)
-  }
-
-
-  async function cargarEvidenciasExistentes(registros) {
-    const agrupadas = {
-      antes: [],
-      durante: [],
-      despues: []
-    }
-
-    if (registros.length === 0) {
-      return agrupadas
-    }
-
-    const token = await obtenerToken()
-
-    for (const registro of registros) {
-      const tipo = String(registro.tipo || '').toLowerCase()
-
-      if (!agrupadas[tipo]) {
-        continue
-      }
-
-      let preview = ''
-
-      try {
-        const respuesta = await fetch(
-          registro.archivo_url,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`
-            }
-          }
-        )
-
-        if (respuesta.ok) {
-          const blob = await respuesta.blob()
-          preview = URL.createObjectURL(blob)
-        }
-      } catch (error) {
-        console.error(
-          'No fue posible cargar una fotografía existente:',
-          error
-        )
-      }
-
-      let key = null
-
-      try {
-        const url = new URL(registro.archivo_url)
-        key = url.searchParams.get('key')
-      } catch {
-        key = null
-      }
-
-      agrupadas[tipo].push({
-        id: `db-${registro.id}`,
-        evidenciaDbId: registro.id,
-        file: null,
-        preview,
-        nombreOriginal: registro.descripcion || 'Evidencia guardada',
-        originalSize: 0,
-        compressedSize: 0,
-        estado: 'subida',
-        key,
-        archivoUrl: registro.archivo_url,
-        existente: true,
-        error: preview ? '' : 'No fue posible mostrar la vista previa.'
-      })
-    }
-
-    return agrupadas
-  }
+    cargarHerramientas()
+  }, [])
 
 
   async function cargarHerramientas() {
@@ -1044,25 +785,6 @@ function EjecucionServicio({
 
 
       if (
-        evidencia.existente &&
-        evidencia.evidenciaDbId
-      ) {
-        const { error: evidenciaDbError } =
-          await supabase
-            .from('evidencias')
-            .delete()
-            .eq('id', evidencia.evidenciaDbId)
-
-        if (evidenciaDbError) {
-          throw new Error(
-            'No fue posible eliminar el registro de la fotografía: ' +
-            evidenciaDbError.message
-          )
-        }
-      }
-
-
-      if (
         evidencia.preview
       ) {
 
@@ -1195,25 +917,6 @@ function EjecucionServicio({
 
       nuevosErrores.trabajo =
         'Captura el trabajo realizado.'
-    }
-
-
-    if (
-      sePudoDestapar === null
-    ) {
-
-      nuevosErrores.sePudoDestapar =
-        'Indica si fue posible realizar el destape.'
-    }
-
-
-    if (
-      sePudoDestapar === false &&
-      !motivoNoDestape.trim()
-    ) {
-
-      nuevosErrores.motivoNoDestape =
-        'Captura el motivo por el que no fue posible realizar el destape.'
     }
 
 
@@ -1642,35 +1345,6 @@ function EjecucionServicio({
             pagoError.message
           )
         }
-
-      } else {
-
-        const {
-          error: pagoUpdateError
-        } =
-          await supabase
-            .from('pagos')
-            .update({
-              metodo_pago_id:
-                metodoPagoId,
-
-              importe:
-                Number(importeFinal),
-
-              estatus:
-                'PAGADO'
-            })
-            .eq(
-              'id',
-              pagoExistente.id
-            )
-
-        if (pagoUpdateError) {
-          throw new Error(
-            'No fue posible actualizar el pago: ' +
-            pagoUpdateError.message
-          )
-        }
       }
 
 
@@ -1694,14 +1368,6 @@ function EjecucionServicio({
             recomendaciones:
               observaciones.trim() ||
               null,
-
-            se_pudo_destapar:
-              sePudoDestapar,
-
-            motivo_no_destape:
-              sePudoDestapar === false
-                ? motivoNoDestape.trim() || null
-                : null,
 
             estado:
               'CONCLUIDO'
@@ -1840,11 +1506,32 @@ function EjecucionServicio({
           </div>
 
 
-          <label className="es-add-photo">
+          <div className="es-photo-buttons" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
 
-            + Agregar
+            <button
+              type="button"
+              className="es-add-photo"
+              onClick={() =>
+                cameraInputRefs.current[tipo]?.click()
+              }
+            >
+              📷 Cámara
+            </button>
+
+            <button
+              type="button"
+              className="es-add-photo es-add-photo-gallery"
+              onClick={() =>
+                galleryInputRefs.current[tipo]?.click()
+              }
+            >
+              🖼️ Galería
+            </button>
 
             <input
+              ref={(elemento) => {
+                cameraInputRefs.current[tipo] = elemento
+              }}
               type="file"
               accept="image/*"
               capture="environment"
@@ -1855,9 +1542,26 @@ function EjecucionServicio({
                   e
                 )
               }
+              style={{ display: 'none' }}
             />
 
-          </label>
+            <input
+              ref={(elemento) => {
+                galleryInputRefs.current[tipo] = elemento
+              }}
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) =>
+                seleccionarFotos(
+                  tipo,
+                  e
+                )
+              }
+              style={{ display: 'none' }}
+            />
+
+          </div>
 
         </div>
 
@@ -1866,7 +1570,7 @@ function EjecucionServicio({
           fotos.length === 0
             ? (
 
-              <label className="es-photo-box">
+              <div className="es-photo-box">
 
                 <span>
                   📷
@@ -1877,23 +1581,34 @@ function EjecucionServicio({
                 </strong>
 
                 <small>
-                  Cámara o galería
+                  Selecciona cómo quieres agregar las fotografías
                 </small>
 
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  multiple
-                  onChange={(e) =>
-                    seleccionarFotos(
-                      tipo,
-                      e
-                    )
-                  }
-                />
+                <div className="es-photo-box-actions" style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center', marginTop: 16 }}>
 
-              </label>
+                  <button
+                    type="button"
+                    className="es-add-photo"
+                    onClick={() =>
+                      cameraInputRefs.current[tipo]?.click()
+                    }
+                  >
+                    📷 Tomar foto
+                  </button>
+
+                  <button
+                    type="button"
+                    className="es-add-photo es-add-photo-gallery"
+                    onClick={() =>
+                      galleryInputRefs.current[tipo]?.click()
+                    }
+                  >
+                    🖼️ Elegir de galería
+                  </button>
+
+                </div>
+
+              </div>
 
             )
             : (
@@ -2106,43 +1821,6 @@ function EjecucionServicio({
       <main className="es-content">
 
 
-        {cargandoServicio && (
-          <div className="es-info">
-            Recuperando información guardada del servicio...
-          </div>
-        )}
-
-
-        {errorCargaServicio && (
-          <div className="es-error">
-            {errorCargaServicio}
-          </div>
-        )}
-
-
-        {observacionAdmin && (
-          <section
-            className="es-card"
-            style={{
-              border: '1px solid #F5C2C7',
-              background: '#FFF8F8'
-            }}
-          >
-            <div className="es-card-title">
-              <div>
-                <span>DEVUELTO POR ADMINISTRACIÓN</span>
-                <h2>Corrección solicitada</h2>
-              </div>
-              <div className="es-icon">↩</div>
-            </div>
-
-            <p style={{ margin: 0, lineHeight: 1.6 }}>
-              {observacionAdmin}
-            </p>
-          </section>
-        )}
-
-
         {/* RESUMEN */}
 
         <section className="es-summary">
@@ -2184,121 +1862,6 @@ function EjecucionServicio({
             </strong>
 
           </div>
-
-        </section>
-
-
-        {/* RESULTADO DEL SERVICIO */}
-
-        <section className="es-card">
-
-          <div className="es-card-title">
-
-            <div>
-
-              <span>
-                RESULTADO DEL SERVICIO
-              </span>
-
-              <h2>
-                ¿Se pudo destapar?
-              </h2>
-
-            </div>
-
-            <div className="es-icon">
-              ✓
-            </div>
-
-          </div>
-
-          <div className="es-field">
-
-            <label>
-              Resultado *
-            </label>
-
-            <select
-              value={
-                sePudoDestapar === null
-                  ? ''
-                  : sePudoDestapar
-                    ? 'SI'
-                    : 'NO'
-              }
-              className={
-                errores.sePudoDestapar
-                  ? 'es-input-error'
-                  : ''
-              }
-              onChange={(e) => {
-                const valor = e.target.value
-                const resultado =
-                  valor === ''
-                    ? null
-                    : valor === 'SI'
-
-                setSePudoDestapar(resultado)
-
-                if (resultado !== false) {
-                  setMotivoNoDestape('')
-                }
-
-                limpiarError('sePudoDestapar')
-                limpiarError('motivoNoDestape')
-              }}
-            >
-              <option value="">
-                Selecciona una opción
-              </option>
-
-              <option value="SI">
-                Sí, se pudo destapar
-              </option>
-
-              <option value="NO">
-                No, no se pudo destapar
-              </option>
-            </select>
-
-            {errores.sePudoDestapar && (
-              <span className="es-error">
-                {errores.sePudoDestapar}
-              </span>
-            )}
-
-          </div>
-
-          {sePudoDestapar === false && (
-            <div className="es-field">
-
-              <label>
-                Motivo de no destape *
-              </label>
-
-              <textarea
-                rows="4"
-                value={motivoNoDestape}
-                className={
-                  errores.motivoNoDestape
-                    ? 'es-input-error'
-                    : ''
-                }
-                onChange={(e) => {
-                  setMotivoNoDestape(e.target.value)
-                  limpiarError('motivoNoDestape')
-                }}
-                placeholder="Ejemplo: Obstrucción localizada aproximadamente a 20 metros; se realizaron varios intentos con K400 sin lograr liberar la tubería."
-              />
-
-              {errores.motivoNoDestape && (
-                <span className="es-error">
-                  {errores.motivoNoDestape}
-                </span>
-              )}
-
-            </div>
-          )}
 
         </section>
 
@@ -2908,9 +2471,7 @@ function EjecucionServicio({
               continuarFinalizacion
             }
             disabled={
-              cerrandoServicio ||
-              cargandoServicio ||
-              Boolean(errorCargaServicio)
+              cerrandoServicio
             }
           >
 
